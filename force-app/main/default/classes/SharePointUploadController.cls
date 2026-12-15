@@ -133,19 +133,10 @@ public with sharing class SharePointUploadController {
         SharePoint_Config__c cfg = SharePointService.getConfig();
         String token = SharePointService.getAccessToken();
 
-        HttpRequest req = new HttpRequest();
-        req.setEndpoint('https://graph.microsoft.com/v1.0/sites/' + cfg.Site_Id__c + '/drive/items/' + opp.SharePoint_Folder_Id__c + '/children?$expand=listItem');
-        req.setMethod('GET');
-        req.setHeader('Authorization', 'Bearer ' + token);
-        HttpResponse res = new Http().send(req);
+        List<Map<String, Object>> allFiles = new List<Map<String, Object>>();
+        collectFilesRecursively(cfg.Site_Id__c, token, opp.SharePoint_Folder_Id__c, allFiles, 0);
 
-        if (res.getStatusCode() != 200) {
-            throw new AuraHandledException('SharePoint sync error: ' + res.getStatusCode() + ' ' + res.getBody());
-        }
-
-        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(res.getBody());
-        List<Object> items = (List<Object>) payload.get('value');
-        if (items == null || items.isEmpty()) {
+        if (allFiles.isEmpty()) {
             return 'No files found in this Opportunity\'s SharePoint folder.';
         }
 
@@ -159,9 +150,7 @@ public with sharing class SharePointUploadController {
         }
 
         List<SharePoint_Document__c> toUpsert = new List<SharePoint_Document__c>();
-        for (Object obj : items) {
-            Map<String, Object> driveItem = (Map<String, Object>) obj;
-            if (driveItem.containsKey('folder') || !driveItem.containsKey('file')) continue;
+        for (Map<String, Object> driveItem : allFiles) {
 
             String itemId = (String) driveItem.get('id');
             String statusVal = null;
@@ -219,6 +208,36 @@ public with sharing class SharePointUploadController {
         return 'Synced ' + toUpsert.size() + ' file(s) from SharePoint.';
     }
 
+    private static void collectFilesRecursively(
+        String siteId,
+        String token,
+        String folderId,
+        List<Map<String, Object>> allFiles,
+        Integer depth
+    ) {
+        if (depth > 5) return;
+        HttpRequest req = new HttpRequest();
+        req.setEndpoint('https://graph.microsoft.com/v1.0/sites/' + siteId + '/drive/items/' + folderId + '/children?$expand=listItem');
+        req.setMethod('GET');
+        req.setHeader('Authorization', 'Bearer ' + token);
+        HttpResponse res = new Http().send(req);
+        if (res.getStatusCode() != 200) {
+            throw new AuraHandledException('SharePoint sync error: ' + res.getStatusCode() + ' ' + res.getBody());
+        }
+        Map<String, Object> payload = (Map<String, Object>) JSON.deserializeUntyped(res.getBody());
+        List<Object> items = (List<Object>) payload.get('value');
+        if (items == null) return;
+
+        for (Object obj : items) {
+            Map<String, Object> driveItem = (Map<String, Object>) obj;
+            if (driveItem.containsKey('folder')) {
+                collectFilesRecursively(siteId, token, (String) driveItem.get('id'), allFiles, depth + 1);
+            } else if (driveItem.containsKey('file')) {
+                allFiles.add(driveItem);
+            }
+        }
+    }
+
     @AuraEnabled(cacheable=true)
     public static String getFolderUrl(Id opportunityId) {
         if (opportunityId == null) return null;
@@ -236,7 +255,6 @@ public with sharing class SharePointUploadController {
     @AuraEnabled(cacheable=true)
     public static List<SharePoint_Document__c> getOpportunityDocuments(Id opportunityId) {
         return [
-            SELECT Id, Name, File_Name__c, File_URL__c, Last_Modified_SP__c, Metadata__c, Status__c
             SELECT Id, Name, File_Name__c, File_URL__c, Last_Modified_SP__c, Last_Modified_By_SP__c,
                    Days_In_Current_Status__c, SharePoint_Item_Id__c, Metadata__c, Status__c
             FROM SharePoint_Document__c
