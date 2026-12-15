@@ -85,6 +85,7 @@ export default class SharePointFilesList extends NavigationMixin(LightningElemen
         if (!forceRefresh && this.folderCache[cacheKey]) {
             this.items = this.folderCache[cacheKey];
             this.currentFolderId = folderId;
+            this.isBusy = false;
             return;
         }
         this.isBusy = true;
@@ -223,7 +224,7 @@ export default class SharePointFilesList extends NavigationMixin(LightningElemen
             this.showNewFolder = false;
             this.newFolderName = '';
             this.toast('Folder Created', `Created "${name}" in SharePoint.`, 'success');
-            await this.loadFolder(this.currentFolderId);
+            await this.loadFolder(this.currentFolderId, true);
         } catch (e) {
             this.toast('Create Folder Failed', e?.body?.message || e.message, 'error');
             this.isBusy = false;
@@ -263,7 +264,7 @@ export default class SharePointFilesList extends NavigationMixin(LightningElemen
                 });
                 this.showUpload = false;
                 this.toast('Upload Complete', msg, 'success');
-                await this.loadFolder(this.currentFolderId);
+                await this.loadFolder(this.currentFolderId, true);
             } catch (e) {
                 this.toast('Upload Failed', e?.body?.message || e.message, 'error');
                 this.isBusy = false;
