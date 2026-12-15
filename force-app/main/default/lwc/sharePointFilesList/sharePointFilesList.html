@@ -1,0 +1,283 @@
+<template>
+    <div class="sp-card slds-card" ondragover={handleDragOver} ondrop={handleDrop}>
+        <!-- Header -->
+        <div class="sp-header slds-grid slds-grid_align-spread slds-grid_vertical-align-center slds-p-horizontal_medium slds-p-vertical_small">
+            <div class="slds-media slds-media_center">
+                <div class="slds-media__figure">
+                    <span class="sp-logo-badge" title="SharePoint">SP</span>
+                </div>
+                <div class="slds-media__body">
+                    <span class="sp-title">SharePoint ({itemCount})</span>
+                </div>
+            </div>
+            <div class="slds-grid slds-grid_vertical-align-center slds-gutters_xx-small">
+                <template lwc:if={rootFolderUrl}>
+                    <div class="slds-col">
+                        <lightning-button-icon
+                            icon-name="utility:new_window"
+                            alternative-text="Open Main Folder in SharePoint"
+                            title="Open Main Folder in SharePoint"
+                            variant="border-filled"
+                            onclick={handleOpenRootFolder}>
+                        </lightning-button-icon>
+                    </div>
+                </template>
+                <div class="slds-col">
+                    <lightning-button-icon
+                        icon-name="utility:refresh"
+                        alternative-text="Refresh"
+                        title="Refresh"
+                        variant="border-filled"
+                        onclick={handleRefresh}
+                        disabled={isBusy}>
+                    </lightning-button-icon>
+                </div>
+                <div class="slds-col">
+                    <lightning-button-menu
+                        label="New"
+                        variant="border-filled"
+                        menu-alignment="right"
+                        onselect={handleNewMenuSelect}
+                        disabled={isBusy}>
+                        <lightning-menu-item value="upload" label="Upload File" icon-name="utility:upload"></lightning-menu-item>
+                        <lightning-menu-item value="newFolder" label="New Folder" icon-name="utility:new_direct_message"></lightning-menu-item>
+                    </lightning-button-menu>
+                </div>
+            </div>
+        </div>
+
+        <!-- Breadcrumbs -->
+        <template lwc:if={hasBreadcrumbs}>
+            <div class="sp-breadcrumb slds-p-horizontal_medium slds-p-vertical_x-small">
+                <nav role="navigation" aria-label="Breadcrumbs">
+                    <ol class="slds-breadcrumb slds-list_horizontal slds-wrap">
+                        <template for:each={breadcrumbs} for:item="crumb">
+                            <li key={crumb.key} class="slds-breadcrumb__item">
+                                <a href="javascript:void(0);" data-index={crumb.index} onclick={handleBreadcrumbClick}>
+                                    {crumb.label}
+                                </a>
+                            </li>
+                        </template>
+                    </ol>
+                </nav>
+            </div>
+        </template>
+
+        <!-- Body -->
+        <div class="slds-p-horizontal_medium slds-p-top_x-small slds-p-bottom_small">
+            <div class="slds-m-bottom_x-small">
+                <lightning-input
+                    type="search"
+                    variant="label-hidden"
+                    placeholder="Search files and folders..."
+                    value={searchTerm}
+                    onchange={handleSearchChange}>
+                </lightning-input>
+            </div>
+
+            <template lwc:if={showUpload}>
+                <div class="slds-box slds-box_x-small slds-m-vertical_x-small slds-theme_shade">
+                    <lightning-input
+                        type="file"
+                        label="Upload directly to current SharePoint folder (0 bytes in Salesforce)"
+                        onchange={handleFileSelected}>
+                    </lightning-input>
+                </div>
+            </template>
+
+            <template lwc:if={showNewFolder}>
+                <div class="slds-box slds-box_x-small slds-m-vertical_x-small slds-theme_shade">
+                    <div class="slds-grid slds-grid_vertical-align-end slds-gutters_xx-small">
+                        <div class="slds-col slds-grow">
+                            <lightning-input
+                                type="text"
+                                label="New Folder Name"
+                                placeholder="e.g., Contracts"
+                                value={newFolderName}
+                                onchange={handleFolderNameChange}>
+                            </lightning-input>
+                        </div>
+                        <div class="slds-col slds-no-flex">
+                            <lightning-button label="Create" variant="brand" onclick={handleCreateFolder}></lightning-button>
+                        </div>
+                        <div class="slds-col slds-no-flex">
+                            <lightning-button label="Cancel" onclick={handleCancelNewFolder}></lightning-button>
+                        </div>
+                    </div>
+                </div>
+            </template>
+
+            <template lwc:if={isBusy}>
+                <div class="slds-is-relative slds-p-vertical_large">
+                    <lightning-spinner alternative-text="Loading SharePoint..." size="small"></lightning-spinner>
+                </div>
+            </template>
+
+            <template lwc:elseif={hasItems}>
+                <ul class="sp-list">
+                    <template for:each={filteredItems} for:item="item">
+                        <li key={item.id} class="sp-row slds-grid slds-grid_align-spread slds-grid_vertical-align-center">
+                            <div class="slds-media slds-media_center slds-truncate sp-row-main">
+                                <div class="slds-media__figure">
+                                    <lightning-icon icon-name={item.iconName} size="small" alternative-text={item.name}></lightning-icon>
+                                </div>
+                                <div class="slds-media__body slds-truncate">
+                                    <template lwc:if={item.isFolder}>
+                                        <a href="javascript:void(0);"
+                                           class="sp-item-link slds-truncate"
+                                           data-id={item.id}
+                                           data-name={item.name}
+                                           onclick={handleFolderClick}
+                                           title={item.name}>
+                                            {item.name}
+                                        </a>
+                                    </template>
+                                    <template lwc:else>
+                                        <a href={item.webUrl}
+                                           target="_blank"
+                                           rel="noopener noreferrer"
+                                           class="sp-item-link slds-truncate"
+                                           title={item.name}>
+                                            {item.name}
+                                        </a>
+                                    </template>
+                                    <div class="sp-subtitle slds-truncate">
+                                        {item.subtitle}
+                                    </div>
+                                </div>
+                            </div>
+                            <div class="slds-col slds-no-flex">
+                                <lightning-button-menu
+                                    alternative-text="Actions"
+                                    icon-size="x-small"
+                                    menu-alignment="right"
+                                    data-id={item.id}
+                                    data-name={item.name}
+                                    data-url={item.webUrl}
+                                    data-download={item.downloadUrl}
+                                    data-sfid={item.sfRecordId}
+                                    onselect={handleMenuSelect}>
+                                    <template lwc:if={item.isFolder}>
+                                        <lightning-menu-item value="openFolder" label="Open Folder"></lightning-menu-item>
+                                    </template>
+                                    <template lwc:if={item.sfRecordId}>
+                                        <lightning-menu-item value="openSf" label="Open Salesforce Record"></lightning-menu-item>
+                                    </template>
+                                    <template lwc:if={item.downloadUrl}>
+                                        <lightning-menu-item value="download" label="Download"></lightning-menu-item>
+                                    </template>
+                                    <lightning-menu-item value="openSp" label="Open in SharePoint"></lightning-menu-item>
+                                </lightning-button-menu>
+                            </div>
+                        </li>
+                    </template>
+                </ul>
+            </template>
+
+            <template lwc:else>
+                <div class="slds-text-align_center slds-p-vertical_medium slds-text-color_weak slds-text-body_small">
+                    No items found. Drag &amp; drop a file here or click <strong>New</strong>.
+                </div>
+            </template>
+        </div>
+
+        <!-- View All Footer -->
+        <div class="sp-footer slds-text-align_center slds-p-vertical_x-small">
+            <a href="javascript:void(0);" class="sp-view-all" onclick={handleOpenViewAll}>
+                View All
+            </a>
+        </div>
+    </div>
+
+    <!-- View All Modal -->
+    <template lwc:if={showViewAllModal}>
+        <section role="dialog" tabindex="-1" aria-modal="true" class="slds-modal slds-fade-in-open slds-modal_large">
+            <div class="slds-modal__container">
+                <header class="slds-modal__header">
+                    <button class="slds-button slds-button_icon slds-modal__close slds-button_icon-inverse" title="Close" onclick={handleCloseViewAll}>
+                        <lightning-icon icon-name="utility:close" alternative-text="Close" size="small"></lightning-icon>
+                    </button>
+                    <h2 class="slds-modal__title slds-hyphenate">SharePoint — All Items ({itemCount})</h2>
+                </header>
+                <div class="slds-modal__content slds-p-around_medium">
+                    <template lwc:if={hasBreadcrumbs}>
+                        <div class="slds-m-bottom_small">
+                            <nav role="navigation" aria-label="Breadcrumbs">
+                                <ol class="slds-breadcrumb slds-list_horizontal slds-wrap">
+                                    <template for:each={breadcrumbs} for:item="crumb">
+                                        <li key={crumb.key} class="slds-breadcrumb__item">
+                                            <a href="javascript:void(0);" data-index={crumb.index} onclick={handleBreadcrumbClick}>
+                                                {crumb.label}
+                                            </a>
+                                        </li>
+                                    </template>
+                                </ol>
+                            </nav>
+                        </div>
+                    </template>
+                    <template lwc:if={isBusy}>
+                        <div class="slds-is-relative slds-p-vertical_large">
+                            <lightning-spinner alternative-text="Loading folder..." size="small"></lightning-spinner>
+                        </div>
+                    </template>
+                    <template lwc:elseif={hasItems}>
+                        <table class="slds-table slds-table_cell-buffer slds-table_bordered slds-table_striped">
+                            <thead>
+                                <tr class="slds-line-height_reset">
+                                    <th scope="col"><div class="slds-truncate">Name</div></th>
+                                    <th scope="col"><div class="slds-truncate">Type</div></th>
+                                    <th scope="col"><div class="slds-truncate">Modified By</div></th>
+                                    <th scope="col"><div class="slds-truncate">Last Modified</div></th>
+                                    <th scope="col"><div class="slds-truncate">Actions</div></th>
+                                </tr>
+                            </thead>
+                            <tbody>
+                                <template for:each={filteredItems} for:item="item">
+                                    <tr key={item.id} class="slds-hint-parent">
+                                        <td>
+                                            <div class="slds-media slds-media_center">
+                                                <div class="slds-media__figure">
+                                                    <lightning-icon icon-name={item.iconName} size="x-small"></lightning-icon>
+                                                </div>
+                                                <div class="slds-media__body">
+                                                    <template lwc:if={item.isFolder}>
+                                                        <a href="javascript:void(0);" data-id={item.id} data-name={item.name} onclick={handleFolderClick} class="slds-text-link">
+                                                            {item.name}
+                                                        </a>
+                                                    </template>
+                                                    <template lwc:else>
+                                                        <a href={item.webUrl} target="_blank" rel="noopener noreferrer" class="slds-text-link">
+                                                            {item.name}
+                                                        </a>
+                                                    </template>
+                                                </div>
+                                            </div>
+                                        </td>
+                                        <td><div class="slds-truncate">{item.typeLabel}</div></td>
+                                        <td><div class="slds-truncate">{item.modifiedBy}</div></td>
+                                        <td><div class="slds-truncate">{item.modifiedDate}</div></td>
+                                        <td>
+                                            <a href={item.webUrl} target="_blank" rel="noopener noreferrer" class="slds-text-link slds-m-right_small">Open in SP</a>
+                                            <template lwc:if={item.sfRecordId}>
+                                                <a href="javascript:void(0);" data-sfid={item.sfRecordId} onclick={handleOpenSfRecord} class="slds-text-link">SF Record</a>
+                                            </template>
+                                        </td>
+                                    </tr>
+                                </template>
+                            </tbody>
+                        </table>
+                    </template>
+                    <template lwc:else>
+                        <p class="slds-text-align_center slds-p-vertical_medium slds-text-color_weak">
+                            This folder is empty.
+                        </p>
+                    </template>
+                </div>
+                <footer class="slds-modal__footer">
+                    <lightning-button label="Close" variant="neutral" onclick={handleCloseViewAll}></lightning-button>
+                </footer>
+            </div>
+        </section>
+        <div class="slds-backdrop slds-backdrop_open"></div>
+    </template>
+</template>

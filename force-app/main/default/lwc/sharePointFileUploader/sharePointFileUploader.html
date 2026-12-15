@@ -1,0 +1,20 @@
+<template>
+    <lightning-card title="Upload Directly to SharePoint" icon-name="doctype:sharepoint">
+        <div class="slds-p-around_medium">
+            <lightning-input
+                type="file"
+                label="Select File (uploads directly to SharePoint, 0 bytes stored in Salesforce)"
+                onchange={handleFileChange}
+                disabled={isUploading}>
+            </lightning-input>
+            <template if:true={isUploading}>
+                <div class="slds-m-top_small">
+                    <lightning-spinner alternative-text="Uploading to SharePoint..." size="small"></lightning-spinner>
+                </div>
+            </template>
+            <template if:true={statusMessage}>
+                <p class="slds-m-top_small slds-text-color_success">{statusMessage}</p>
+            </template>
+        </div>
+    </lightning-card>
+</template>
